@@ -9,6 +9,8 @@ import { createEarningRecord, updateEarningRecord } from '@/server/action/earnin
 
 type CategoryOption = { id: number; name: string };
 
+const NEW_CATEGORY_VALUE = '__new__';
+
 export function EarningForm({
   categories,
   mode,
@@ -27,18 +29,43 @@ export function EarningForm({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [categoryMode, setCategoryMode] = useState<'existing' | 'new'>(
+    categories.length === 0 ? 'new' : 'existing'
+  );
+  const [selectedCategoryId, setSelectedCategoryId] = useState(
+    String(record?.categoryId ?? categories[0]?.id ?? NEW_CATEGORY_VALUE)
+  );
+  const [newCategoryName, setNewCategoryName] = useState('');
+
+  function onCategoryChange(value: string) {
+    if (value === NEW_CATEGORY_VALUE) {
+      setCategoryMode('new');
+      setSelectedCategoryId(NEW_CATEGORY_VALUE);
+      return;
+    }
+    setCategoryMode('existing');
+    setSelectedCategoryId(value);
+  }
 
   function onSubmit(formData: FormData) {
     setError(null);
-    const categoryId = Number(formData.get('categoryId'));
     const amount = Number(formData.get('amount'));
     const note = String(formData.get('note') || '');
     const earnedAt = String(formData.get('earnedAt') || '');
+    const payload =
+      categoryMode === 'new'
+        ? { categoryName: newCategoryName.trim(), amount, note, earnedAt }
+        : { categoryId: Number(selectedCategoryId), amount, note, earnedAt };
+
+    if (categoryMode === 'new' && !newCategoryName.trim()) {
+      setError('Please enter a category name.');
+      return;
+    }
 
     startTransition(async () => {
       try {
         if (mode === 'create') {
-          await createEarningRecord({ categoryId, amount, note, earnedAt });
+          await createEarningRecord(payload);
           router.push('/earnings');
           router.refresh();
           return;
@@ -46,7 +73,7 @@ export function EarningForm({
         if (!record) {
           throw new Error('NOT_FOUND');
         }
-        await updateEarningRecord(record.id, { categoryId, amount, note, earnedAt });
+        await updateEarningRecord(record.id, payload);
         router.push('/earnings');
         router.refresh();
       } catch {
@@ -65,18 +92,30 @@ export function EarningForm({
         <Label htmlFor="categoryId">Category</Label>
         <select
           id="categoryId"
-          name="categoryId"
-          defaultValue={record?.categoryId ?? categories[0]?.id}
+          value={selectedCategoryId}
+          onChange={(event) => onCategoryChange(event.target.value)}
           className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm"
-          required
         >
           {categories.map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}
             </option>
           ))}
+          <option value={NEW_CATEGORY_VALUE}>+ Create new category</option>
         </select>
       </div>
+      {categoryMode === 'new' ? (
+        <div className="space-y-2">
+          <Label htmlFor="categoryName">New category name</Label>
+          <Input
+            id="categoryName"
+            value={newCategoryName}
+            onChange={(event) => setNewCategoryName(event.target.value)}
+            placeholder="e.g. Consulting"
+            required
+          />
+        </div>
+      ) : null}
       <div className="space-y-2">
         <Label htmlFor="amount">Amount</Label>
         <Input

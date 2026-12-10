@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Trophy,
   Wallet,
+  Tags,
   Users,
   Shield,
   LogOut
@@ -31,6 +32,12 @@ const navItems: NavItem[] = [
     icon: Wallet,
     privileges: [PRIVILEGES.EARNINGS_READ, PRIVILEGES.EARNINGS_WRITE, PRIVILEGES.EARNINGS_WRITE_ALL]
   },
+  {
+    href: '/earnings/categories',
+    label: 'Categories',
+    icon: Tags,
+    privileges: [PRIVILEGES.EARNINGS_READ, PRIVILEGES.EARNINGS_WRITE, PRIVILEGES.EARNINGS_WRITE_ALL]
+  },
   { href: '/admin/users', label: 'Users', icon: Users, privileges: [PRIVILEGES.USERS_READ] },
   { href: '/admin/roles', label: 'Roles', icon: Shield, privileges: [PRIVILEGES.ROLES_READ] }
 ];
@@ -51,6 +58,17 @@ export function AppShell({
     item.privileges.some((privilege) => privileges.includes(privilege))
   );
 
+  function isActive(href: string) {
+    if (href === '/earnings') {
+      return (
+        pathname === '/earnings' ||
+        pathname.startsWith('/earnings/new') ||
+        /^\/earnings\/\d+(\/|$)/.test(pathname)
+      );
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
+  }
+
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,#d8f3ef,transparent_40%),radial-gradient(circle_at_bottom_right,#e8eef7,transparent_35%),linear-gradient(180deg,#f7fafc_0%,#eef3f7_100%)]">
       <div className="mx-auto flex min-h-screen max-w-7xl gap-6 px-4 py-6 lg:px-8">
@@ -62,7 +80,7 @@ export function AppShell({
           <nav className="flex flex-1 flex-col gap-1">
             {visibleItems.map((item) => {
               const Icon = item.icon;
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const active = isActive(item.href);
               return (
                 <Link
                   key={item.href}
@@ -101,9 +119,7 @@ export function AppShell({
                 href={item.href}
                 className={cn(
                   'whitespace-nowrap rounded-full px-3 py-1.5 text-sm',
-                  pathname.startsWith(item.href)
-                    ? 'bg-teal-700 text-white'
-                    : 'bg-white text-slate-700'
+                  isActive(item.href) ? 'bg-teal-700 text-white' : 'bg-white text-slate-700'
                 )}
               >
                 {item.label}

@@ -32,13 +32,23 @@ async function main() {
   const privilegeRows = await db.select().from(privileges);
   const privilegeIdByKey = Object.fromEntries(privilegeRows.map((row) => [row.key, row.id]));
 
-  async function ensureRole(name: string, description: string, keys: string[]) {
+  async function ensureRole(
+    name: string,
+    description: string,
+    keys: string[],
+    excludeFromRanking = false
+  ) {
     let [role] = await db.select().from(roles).where(eq(roles.name, name)).limit(1);
     if (!role) {
       [role] = await db
         .insert(roles)
-        .values({ name, description })
+        .values({ name, description, excludeFromRanking })
         .returning();
+    } else {
+      await db
+        .update(roles)
+        .set({ description, excludeFromRanking })
+        .where(eq(roles.id, role.id));
     }
 
     await db.delete(rolePrivileges).where(eq(rolePrivileges.roleId, role.id));
@@ -51,7 +61,19 @@ async function main() {
     return role;
   }
 
-  const adminRole = await ensureRole('admin', 'Full system access', ALL_PRIVILEGES.map((item) => item.key));
+  const adminRole = await ensureRole(
+    'superadmin',
+    'Full system access, hidden from ranking',
+    ALL_PRIVILEGES.map((item) => item.key),
+    true
+  );
+  const legacyAdmin = await db.select().from(roles).where(eq(roles.name, 'admin')).limit(1);
+  if (legacyAdmin[0]) {
+    await db
+      .update(roles)
+      .set({ excludeFromRanking: true, description: 'Full system access, hidden from ranking' })
+      .where(eq(roles.id, legacyAdmin[0].id));
+  }
   const memberRole = await ensureRole('member', 'Standard member access', [
     PRIVILEGES.DASHBOARD_READ,
     PRIVILEGES.LEADERBOARD_READ,

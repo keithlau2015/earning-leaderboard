@@ -32,12 +32,19 @@ export default async function DashboardPage() {
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm">
           <p className="text-sm text-slate-500">My Rank</p>
-          <p className="mt-2 text-3xl font-semibold text-slate-900">
-            #{stats.myRank}
-            <span className="ml-2 text-base font-normal text-slate-500">
-              / {stats.participantCount}
-            </span>
-          </p>
+          {stats.hiddenFromRanking || stats.myRank == null ? (
+            <p className="mt-2 text-3xl font-semibold text-slate-900">
+              Hidden
+              <span className="ml-2 text-base font-normal text-slate-500">from ranking</span>
+            </p>
+          ) : (
+            <p className="mt-2 text-3xl font-semibold text-slate-900">
+              #{stats.myRank}
+              <span className="ml-2 text-base font-normal text-slate-500">
+                / {stats.participantCount}
+              </span>
+            </p>
+          )}
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm">
           <p className="text-sm text-slate-500">My Records</p>

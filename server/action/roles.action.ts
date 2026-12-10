@@ -51,6 +51,7 @@ export async function createRole(input: {
   name: string;
   description?: string;
   privilegeIds: number[];
+  excludeFromRanking?: boolean;
 }) {
   await requirePrivilege(PRIVILEGES.ROLES_WRITE);
 
@@ -63,7 +64,8 @@ export async function createRole(input: {
     .insert(roles)
     .values({
       name,
-      description: input.description?.trim() || null
+      description: input.description?.trim() || null,
+      excludeFromRanking: Boolean(input.excludeFromRanking)
     })
     .returning({ id: roles.id });
 
@@ -77,6 +79,8 @@ export async function createRole(input: {
   }
 
   revalidatePath('/admin/roles');
+  revalidatePath('/leaderboard');
+  revalidatePath('/dashboard');
 }
 
 export async function updateRole(
@@ -85,6 +89,7 @@ export async function updateRole(
     name: string;
     description?: string;
     privilegeIds: number[];
+    excludeFromRanking?: boolean;
   }
 ) {
   await requirePrivilege(PRIVILEGES.ROLES_WRITE);
@@ -93,7 +98,8 @@ export async function updateRole(
     .update(roles)
     .set({
       name: input.name.trim(),
-      description: input.description?.trim() || null
+      description: input.description?.trim() || null,
+      excludeFromRanking: Boolean(input.excludeFromRanking)
     })
     .where(eq(roles.id, id));
 
@@ -116,4 +122,6 @@ export async function updateRole(
   }
 
   revalidatePath('/admin/roles');
+  revalidatePath('/leaderboard');
+  revalidatePath('/dashboard');
 }

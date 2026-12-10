@@ -6,6 +6,7 @@ import { db } from '@/lib/db/db';
 import { earningRecords } from '@/lib/db/schema/earning_records';
 import { earningCategories } from '@/lib/db/schema/earning_categories';
 import { users } from '@/lib/db/schema/users';
+import { roles } from '@/lib/db/schema/roles';
 import { requireAnyPrivilege, requirePrivilege } from '@/lib/auth';
 import { PRIVILEGES } from '@/lib/privileges';
 
@@ -35,6 +36,113 @@ export async function listEarningCategories() {
     })
     .from(earningCategories)
     .orderBy(earningCategories.name);
+}
+
+async function requireEarningsWrite() {
+  return requireAnyPrivilege([PRIVILEGES.EARNINGS_WRITE, PRIVILEGES.EARNINGS_WRITE_ALL]);
+}
+
+async function findCategoryByName(name: string) {
+  const normalized = name.trim();
+  if (!normalized) {
+    return null;
+  }
+  const rows = await db.select().from(earningCategories);
+  return rows.find((row) => row.name.toLowerCase() === normalized.toLowerCase()) ?? null;
+}
+
+export async function resolveCategoryId(input: {
+  categoryId?: number;
+  categoryName?: string;
+}) {
+  if (input.categoryName?.trim()) {
+    const existing = await findCategoryByName(input.categoryName);
+    if (existing) {
+      return existing.id;
+    }
+    const [created] = await db
+      .insert(earningCategories)
+      .values({ name: input.categoryName.trim() })
+      .returning({ id: earningCategories.id });
+    return created.id;
+  }
+
+  if (input.categoryId && Number.isFinite(input.categoryId)) {
+    return input.categoryId;
+  }
+
+  throw new Error('INVALID_CATEGORY');
+}
+
+export async function createEarningCategory(name: string) {
+  await requireEarningsWrite();
+  const normalized = name.trim();
+  if (!normalized) {
+    throw new Error('INVALID_INPUT');
+  }
+
+  const existing = await findCategoryByName(normalized);
+  if (existing) {
+    throw new Error('CATEGORY_EXISTS');
+  }
+
+  const [created] = await db
+    .insert(earningCategories)
+    .values({ name: normalized })
+    .returning({
+      id: earningCategories.id,
+      name: earningCategories.name
+    });
+
+  revalidatePath('/earnings');
+  revalidatePath('/earnings/categories');
+  revalidatePath('/earnings/new');
+  revalidatePath('/leaderboard');
+  return created;
+}
+
+export async function updateEarningCategory(id: number, name: string) {
+  await requireEarningsWrite();
+  const normalized = name.trim();
+  if (!normalized) {
+    throw new Error('INVALID_INPUT');
+  }
+
+  const duplicate = await findCategoryByName(normalized);
+  if (duplicate && duplicate.id !== id) {
+    throw new Error('CATEGORY_EXISTS');
+  }
+
+  await db
+    .update(earningCategories)
+    .set({ name: normalized })
+    .where(eq(earningCategories.id, id));
+
+  revalidatePath('/earnings');
+  revalidatePath('/earnings/categories');
+  revalidatePath('/earnings/new');
+  revalidatePath('/leaderboard');
+}
+
+export async function deleteEarningCategory(id: number) {
+  await requireEarningsWrite();
+
+  const [inUse] = await db
+    .select({ id: earningRecords.id })
+    .from(earningRecords)
+    .where(eq(earningRecords.categoryId, id))
+    .limit(1);
+
+  if (inUse) {
+    throw new Error('CATEGORY_IN_USE');
+  }
+
+  await db.delete(earningCategories).where(eq(earningCategories.id, id));
+
+  revalidatePath('/earnings');
+  revalidatePath('/earnings/categories');
+  revalidatePath('/earnings/new');
+  revalidatePath('/leaderboard');
 }
 
 export async function listEarningRecords(targetUserId?: number) {
@@ -102,16 +210,14 @@ export async function getEarningRecord(id: number) {
 }
 
 export async function createEarningRecord(input: {
-  categoryId: number;
+  categoryId?: number;
+  categoryName?: string;
   amount: number;
   note?: string;
   earnedAt?: string;
   userId?: number;
 }) {
-  const session = await requireAnyPrivilege([
-    PRIVILEGES.EARNINGS_WRITE,
-    PRIVILEGES.EARNINGS_WRITE_ALL
-  ]);
+  const session = await requireEarningsWrite();
   const canWriteAll = session.user.privileges.includes(PRIVILEGES.EARNINGS_WRITE_ALL);
   const userId = canWriteAll && input.userId ? input.userId : Number(session.user.id);
 
@@ -119,15 +225,21 @@ export async function createEarningRecord(input: {
     throw new Error('INVALID_AMOUNT');
   }
 
+  const categoryId = await resolveCategoryId({
+    categoryId: input.categoryId,
+    categoryName: input.categoryName
+  });
+
   await db.insert(earningRecords).values({
     userId,
-    categoryId: input.categoryId,
+    categoryId,
     amount: input.amount.toFixed(2),
     note: input.note?.trim() || null,
     earnedAt: input.earnedAt ? new Date(input.earnedAt) : new Date()
   });
 
   revalidatePath('/earnings');
+  revalidatePath('/earnings/categories');
   revalidatePath('/leaderboard');
   revalidatePath('/dashboard');
 }
@@ -135,16 +247,14 @@ export async function createEarningRecord(input: {
 export async function updateEarningRecord(
   id: number,
   input: {
-    categoryId: number;
+    categoryId?: number;
+    categoryName?: string;
     amount: number;
     note?: string;
     earnedAt?: string;
   }
 ) {
-  const session = await requireAnyPrivilege([
-    PRIVILEGES.EARNINGS_WRITE,
-    PRIVILEGES.EARNINGS_WRITE_ALL
-  ]);
+  const session = await requireEarningsWrite();
   const existing = await getEarningRecord(id);
   if (!existing) {
     throw new Error('NOT_FOUND');
@@ -159,10 +269,15 @@ export async function updateEarningRecord(
     throw new Error('INVALID_AMOUNT');
   }
 
+  const categoryId = await resolveCategoryId({
+    categoryId: input.categoryId,
+    categoryName: input.categoryName
+  });
+
   await db
     .update(earningRecords)
     .set({
-      categoryId: input.categoryId,
+      categoryId,
       amount: input.amount.toFixed(2),
       note: input.note?.trim() || null,
       earnedAt: input.earnedAt ? new Date(input.earnedAt) : new Date(existing.earnedAt),
@@ -171,16 +286,14 @@ export async function updateEarningRecord(
     .where(eq(earningRecords.id, id));
 
   revalidatePath('/earnings');
+  revalidatePath('/earnings/categories');
   revalidatePath(`/earnings/${id}/edit`);
   revalidatePath('/leaderboard');
   revalidatePath('/dashboard');
 }
 
 export async function deleteEarningRecord(id: number) {
-  const session = await requireAnyPrivilege([
-    PRIVILEGES.EARNINGS_WRITE,
-    PRIVILEGES.EARNINGS_WRITE_ALL
-  ]);
+  const session = await requireEarningsWrite();
   const existing = await getEarningRecord(id);
   if (!existing) {
     throw new Error('NOT_FOUND');
@@ -230,6 +343,9 @@ export async function getOverallCategoryTotals() {
     })
     .from(earningRecords)
     .innerJoin(earningCategories, eq(earningRecords.categoryId, earningCategories.id))
+    .innerJoin(users, eq(earningRecords.userId, users.id))
+    .innerJoin(roles, eq(users.roleId, roles.id))
+    .where(and(eq(users.isActive, true), eq(roles.excludeFromRanking, false)))
     .groupBy(earningCategories.id, earningCategories.name)
     .orderBy(sql`sum(${earningRecords.amount}) desc`);
 
@@ -252,6 +368,15 @@ export async function getDashboardStats() {
     .from(earningRecords)
     .where(eq(earningRecords.userId, userId));
 
+  const [me] = await db
+    .select({
+      excludeFromRanking: roles.excludeFromRanking
+    })
+    .from(users)
+    .innerJoin(roles, eq(users.roleId, roles.id))
+    .where(eq(users.id, userId))
+    .limit(1);
+
   const ranking = await db
     .select({
       userId: users.id,
@@ -259,18 +384,21 @@ export async function getDashboardStats() {
       total: sql<string>`coalesce(sum(${earningRecords.amount}), 0)`
     })
     .from(users)
+    .innerJoin(roles, eq(users.roleId, roles.id))
     .leftJoin(earningRecords, eq(users.id, earningRecords.userId))
-    .where(eq(users.isActive, true))
+    .where(and(eq(users.isActive, true), eq(roles.excludeFromRanking, false)))
     .groupBy(users.id, users.name)
     .orderBy(sql`coalesce(sum(${earningRecords.amount}), 0) desc`, users.name);
 
-  const myRank = ranking.findIndex((row) => row.userId === userId) + 1;
+  const rankedIndex = ranking.findIndex((row) => row.userId === userId);
+  const hiddenFromRanking = Boolean(me?.excludeFromRanking);
 
   return {
     myTotal: Number(mine?.total ?? 0),
     myCount: Number(mine?.count ?? 0),
-    myRank: myRank || ranking.length,
+    myRank: hiddenFromRanking ? null : rankedIndex >= 0 ? rankedIndex + 1 : null,
     participantCount: ranking.length,
+    hiddenFromRanking,
     topThree: ranking.slice(0, 3).map((row, index) => ({
       rank: index + 1,
       userId: row.userId,
@@ -290,8 +418,9 @@ export async function getLeaderboard() {
       total: sql<string>`coalesce(sum(${earningRecords.amount}), 0)`
     })
     .from(users)
+    .innerJoin(roles, eq(users.roleId, roles.id))
     .leftJoin(earningRecords, eq(users.id, earningRecords.userId))
-    .where(and(eq(users.isActive, true)))
+    .where(and(eq(users.isActive, true), eq(roles.excludeFromRanking, false)))
     .groupBy(users.id, users.name)
     .orderBy(sql`coalesce(sum(${earningRecords.amount}), 0) desc`, users.name);
 

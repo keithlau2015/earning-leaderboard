@@ -26,11 +26,16 @@ export default async function EarningsPage() {
             Manage records here. Matching categories are grouped and summed on this page and the leaderboard.
           </p>
         </div>
-        {canWrite ? (
-          <Button asChild>
-            <Link href="/earnings/new">New Record</Link>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href="/earnings/categories">Manage Categories</Link>
           </Button>
-        ) : null}
+          {canWrite ? (
+            <Button asChild>
+              <Link href="/earnings/new">New Record</Link>
+            </Button>
+          ) : null}
+        </div>
       </div>
       <EarningsTable records={records} canWrite={canWrite} />
     </div>

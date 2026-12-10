@@ -12,6 +12,7 @@ type RoleRow = {
   id: number;
   name: string;
   description: string | null;
+  excludeFromRanking: boolean;
   privileges: PrivilegeOption[];
 };
 
@@ -40,7 +41,8 @@ export function RoleAdmin({
         await createRole({
           name: String(formData.get('name') || ''),
           description: String(formData.get('description') || ''),
-          privilegeIds
+          privilegeIds,
+          excludeFromRanking: formData.get('excludeFromRanking') === 'on'
         });
         router.refresh();
       } catch {
@@ -60,7 +62,8 @@ export function RoleAdmin({
         await updateRole(roleId, {
           name: String(formData.get('name') || ''),
           description: String(formData.get('description') || ''),
-          privilegeIds
+          privilegeIds,
+          excludeFromRanking: formData.get('excludeFromRanking') === 'on'
         });
         setEditingId(null);
         router.refresh();
@@ -85,6 +88,10 @@ export function RoleAdmin({
               <Input id="description" name="description" />
             </div>
           </div>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" name="excludeFromRanking" className="rounded border-slate-300" />
+            Hide this role from leaderboard ranking
+          </label>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {privileges.map((item) => (
               <label key={item.id} className="flex items-center gap-2 text-sm text-slate-700">
@@ -124,6 +131,15 @@ export function RoleAdmin({
                     />
                   </div>
                 </div>
+                <label className="flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    name="excludeFromRanking"
+                    defaultChecked={role.excludeFromRanking}
+                    className="rounded border-slate-300"
+                  />
+                  Hide this role from leaderboard ranking
+                </label>
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {privileges.map((item) => (
                     <label key={item.id} className="flex items-center gap-2 text-sm text-slate-700">
@@ -153,7 +169,14 @@ export function RoleAdmin({
             <div key={role.id} className="rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h3 className="font-semibold text-slate-900">{role.name}</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold text-slate-900">{role.name}</h3>
+                    {role.excludeFromRanking ? (
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                        Hidden from ranking
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="text-sm text-slate-500">{role.description || 'No description'}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {role.privileges.map((item) => (
