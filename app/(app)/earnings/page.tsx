@@ -1,0 +1,36 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSession, hasPrivilege } from '@/lib/auth';
+import { PRIVILEGES } from '@/lib/privileges';
+import { listEarningRecords } from '@/server/action/earnings.action';
+import { EarningsTable } from '@/components/earnings-table';
+import { Button } from '@/components/ui/button';
+
+export default async function EarningsPage() {
+  const session = await getSession();
+  if (!session?.user || !hasPrivilege(session.user.privileges, PRIVILEGES.EARNINGS_READ)) {
+    redirect('/dashboard');
+  }
+
+  const records = await listEarningRecords();
+  const canWrite = hasPrivilege(session.user.privileges, PRIVILEGES.EARNINGS_WRITE);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-semibold text-slate-900">Earning Records</h1>
+          <p className="mt-1 text-slate-500">
+            Manage records here. Matching categories are grouped and summed on this page and the leaderboard.
+          </p>
+        </div>
+        {canWrite ? (
+          <Button asChild>
+            <Link href="/earnings/new">New Record</Link>
+          </Button>
+        ) : null}
+      </div>
+      <EarningsTable records={records} canWrite={canWrite} />
+    </div>
+  );
+}

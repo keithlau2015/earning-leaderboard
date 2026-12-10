@@ -1,0 +1,27 @@
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth-options';
+import type { PrivilegeKey } from '@/lib/privileges';
+
+export function getSession() {
+  return getServerSession(authOptions);
+}
+
+export async function requireSession() {
+  const session = await getSession();
+  if (!session?.user) {
+    throw new Error('UNAUTHORIZED');
+  }
+  return session;
+}
+
+export async function requirePrivilege(privilege: PrivilegeKey) {
+  const session = await requireSession();
+  if (!session.user.privileges.includes(privilege)) {
+    throw new Error('FORBIDDEN');
+  }
+  return session;
+}
+
+export function hasPrivilege(privileges: string[] | undefined, privilege: PrivilegeKey) {
+  return Boolean(privileges?.includes(privilege));
+}
