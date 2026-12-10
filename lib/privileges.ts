@@ -16,7 +16,7 @@ export const ALL_PRIVILEGES: { key: PrivilegeKey; name: string }[] = [
   { key: PRIVILEGES.DASHBOARD_READ, name: 'View Dashboard' },
   { key: PRIVILEGES.LEADERBOARD_READ, name: 'View Leaderboard' },
   { key: PRIVILEGES.EARNINGS_READ, name: 'View Earnings' },
-  { key: PRIVILEGES.EARNINGS_WRITE, name: 'Manage Own Earnings' },
+  { key: PRIVILEGES.EARNINGS_WRITE, name: 'Manage Own Earnings (create/edit/view own)' },
   { key: PRIVILEGES.EARNINGS_WRITE_ALL, name: 'Manage All Earnings' },
   { key: PRIVILEGES.USERS_READ, name: 'View Users' },
   { key: PRIVILEGES.USERS_WRITE, name: 'Manage Users' },

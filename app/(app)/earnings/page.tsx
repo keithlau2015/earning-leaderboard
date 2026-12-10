@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getSession, hasPrivilege } from '@/lib/auth';
+import { canAccessOwnEarnings, getSession, hasPrivilege } from '@/lib/auth';
 import { PRIVILEGES } from '@/lib/privileges';
 import { listEarningRecords } from '@/server/action/earnings.action';
 import { EarningsTable } from '@/components/earnings-table';
@@ -8,12 +8,14 @@ import { Button } from '@/components/ui/button';
 
 export default async function EarningsPage() {
   const session = await getSession();
-  if (!session?.user || !hasPrivilege(session.user.privileges, PRIVILEGES.EARNINGS_READ)) {
+  if (!session?.user || !canAccessOwnEarnings(session.user.privileges)) {
     redirect('/dashboard');
   }
 
   const records = await listEarningRecords();
-  const canWrite = hasPrivilege(session.user.privileges, PRIVILEGES.EARNINGS_WRITE);
+  const canWrite =
+    hasPrivilege(session.user.privileges, PRIVILEGES.EARNINGS_WRITE) ||
+    hasPrivilege(session.user.privileges, PRIVILEGES.EARNINGS_WRITE_ALL);
 
   return (
     <div className="space-y-6">

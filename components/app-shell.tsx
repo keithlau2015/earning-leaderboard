@@ -19,15 +19,20 @@ type NavItem = {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  privilege: PrivilegeKey;
+  privileges: PrivilegeKey[];
 };
 
 const navItems: NavItem[] = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, privilege: PRIVILEGES.DASHBOARD_READ },
-  { href: '/leaderboard', label: 'Leaderboard', icon: Trophy, privilege: PRIVILEGES.LEADERBOARD_READ },
-  { href: '/earnings', label: 'Earnings', icon: Wallet, privilege: PRIVILEGES.EARNINGS_READ },
-  { href: '/admin/users', label: 'Users', icon: Users, privilege: PRIVILEGES.USERS_READ },
-  { href: '/admin/roles', label: 'Roles', icon: Shield, privilege: PRIVILEGES.ROLES_READ }
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, privileges: [PRIVILEGES.DASHBOARD_READ] },
+  { href: '/leaderboard', label: 'Leaderboard', icon: Trophy, privileges: [PRIVILEGES.LEADERBOARD_READ] },
+  {
+    href: '/earnings',
+    label: 'Earnings',
+    icon: Wallet,
+    privileges: [PRIVILEGES.EARNINGS_READ, PRIVILEGES.EARNINGS_WRITE, PRIVILEGES.EARNINGS_WRITE_ALL]
+  },
+  { href: '/admin/users', label: 'Users', icon: Users, privileges: [PRIVILEGES.USERS_READ] },
+  { href: '/admin/roles', label: 'Roles', icon: Shield, privileges: [PRIVILEGES.ROLES_READ] }
 ];
 
 export function AppShell({
@@ -42,7 +47,9 @@ export function AppShell({
   privileges: string[];
 }) {
   const pathname = usePathname();
-  const visibleItems = navItems.filter((item) => privileges.includes(item.privilege));
+  const visibleItems = navItems.filter((item) =>
+    item.privileges.some((privilege) => privileges.includes(privilege))
+  );
 
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,#d8f3ef,transparent_40%),radial-gradient(circle_at_bottom_right,#e8eef7,transparent_35%),linear-gradient(180deg,#f7fafc_0%,#eef3f7_100%)]">

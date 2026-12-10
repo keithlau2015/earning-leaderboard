@@ -6,8 +6,14 @@ import { db } from '@/lib/db/db';
 import { earningRecords } from '@/lib/db/schema/earning_records';
 import { earningCategories } from '@/lib/db/schema/earning_categories';
 import { users } from '@/lib/db/schema/users';
-import { requirePrivilege, requireSession } from '@/lib/auth';
+import { requireAnyPrivilege, requirePrivilege } from '@/lib/auth';
 import { PRIVILEGES } from '@/lib/privileges';
+
+const EARNINGS_ACCESS = [
+  PRIVILEGES.EARNINGS_READ,
+  PRIVILEGES.EARNINGS_WRITE,
+  PRIVILEGES.EARNINGS_WRITE_ALL
+] as const;
 
 export type EarningRecordView = {
   id: number;
@@ -21,7 +27,7 @@ export type EarningRecordView = {
 };
 
 export async function listEarningCategories() {
-  await requirePrivilege(PRIVILEGES.EARNINGS_READ);
+  await requireAnyPrivilege([...EARNINGS_ACCESS]);
   return db
     .select({
       id: earningCategories.id,
@@ -32,7 +38,7 @@ export async function listEarningCategories() {
 }
 
 export async function listEarningRecords(targetUserId?: number) {
-  const session = await requirePrivilege(PRIVILEGES.EARNINGS_READ);
+  const session = await requireAnyPrivilege([...EARNINGS_ACCESS]);
   const canSeeAll = session.user.privileges.includes(PRIVILEGES.EARNINGS_WRITE_ALL);
   const userId = canSeeAll && targetUserId ? targetUserId : Number(session.user.id);
 
@@ -61,7 +67,7 @@ export async function listEarningRecords(targetUserId?: number) {
 }
 
 export async function getEarningRecord(id: number) {
-  const session = await requirePrivilege(PRIVILEGES.EARNINGS_READ);
+  const session = await requireAnyPrivilege([...EARNINGS_ACCESS]);
   const [row] = await db
     .select({
       id: earningRecords.id,
@@ -102,7 +108,10 @@ export async function createEarningRecord(input: {
   earnedAt?: string;
   userId?: number;
 }) {
-  const session = await requirePrivilege(PRIVILEGES.EARNINGS_WRITE);
+  const session = await requireAnyPrivilege([
+    PRIVILEGES.EARNINGS_WRITE,
+    PRIVILEGES.EARNINGS_WRITE_ALL
+  ]);
   const canWriteAll = session.user.privileges.includes(PRIVILEGES.EARNINGS_WRITE_ALL);
   const userId = canWriteAll && input.userId ? input.userId : Number(session.user.id);
 
@@ -132,7 +141,10 @@ export async function updateEarningRecord(
     earnedAt?: string;
   }
 ) {
-  const session = await requirePrivilege(PRIVILEGES.EARNINGS_WRITE);
+  const session = await requireAnyPrivilege([
+    PRIVILEGES.EARNINGS_WRITE,
+    PRIVILEGES.EARNINGS_WRITE_ALL
+  ]);
   const existing = await getEarningRecord(id);
   if (!existing) {
     throw new Error('NOT_FOUND');
@@ -165,7 +177,10 @@ export async function updateEarningRecord(
 }
 
 export async function deleteEarningRecord(id: number) {
-  const session = await requirePrivilege(PRIVILEGES.EARNINGS_WRITE);
+  const session = await requireAnyPrivilege([
+    PRIVILEGES.EARNINGS_WRITE,
+    PRIVILEGES.EARNINGS_WRITE_ALL
+  ]);
   const existing = await getEarningRecord(id);
   if (!existing) {
     throw new Error('NOT_FOUND');

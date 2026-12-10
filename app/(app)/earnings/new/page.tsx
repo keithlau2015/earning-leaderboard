@@ -1,12 +1,18 @@
 import { redirect } from 'next/navigation';
-import { getSession, hasPrivilege } from '@/lib/auth';
+import { getSession, hasAnyPrivilege } from '@/lib/auth';
 import { PRIVILEGES } from '@/lib/privileges';
 import { listEarningCategories } from '@/server/action/earnings.action';
 import { EarningForm } from '@/components/earning-form';
 
 export default async function NewEarningPage() {
   const session = await getSession();
-  if (!session?.user || !hasPrivilege(session.user.privileges, PRIVILEGES.EARNINGS_WRITE)) {
+  if (
+    !session?.user ||
+    !hasAnyPrivilege(session.user.privileges, [
+      PRIVILEGES.EARNINGS_WRITE,
+      PRIVILEGES.EARNINGS_WRITE_ALL
+    ])
+  ) {
     redirect('/earnings');
   }
 

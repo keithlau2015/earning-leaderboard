@@ -75,7 +75,8 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {hasPrivilege(session.user.privileges, PRIVILEGES.EARNINGS_WRITE) ? (
+      {hasPrivilege(session.user.privileges, PRIVILEGES.EARNINGS_WRITE) ||
+      hasPrivilege(session.user.privileges, PRIVILEGES.EARNINGS_WRITE_ALL) ? (
         <Button asChild>
           <Link href="/earnings/new">Add Earning Record</Link>
         </Button>
