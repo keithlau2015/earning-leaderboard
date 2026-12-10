@@ -1,12 +1,10 @@
 import type { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
-import { eq } from 'drizzle-orm';
 import bcrypt from 'bcryptjs';
+import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/db';
 import { users } from '@/lib/db/schema/users';
-import { roles } from '@/lib/db/schema/roles';
-import { rolePrivileges } from '@/lib/db/schema/role_privileges';
-import { privileges } from '@/lib/db/schema/privileges';
+import { loadUserAccess } from '@/lib/user-privileges';
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -24,15 +22,10 @@ export const authOptions: NextAuthOptions = {
         const [row] = await db
           .select({
             id: users.id,
-            name: users.name,
-            email: users.email,
             passwordHash: users.passwordHash,
-            isActive: users.isActive,
-            roleId: users.roleId,
-            roleName: roles.name
+            isActive: users.isActive
           })
           .from(users)
-          .innerJoin(roles, eq(users.roleId, roles.id))
           .where(eq(users.email, credentials.email.toLowerCase().trim()))
           .limit(1);
 
@@ -45,31 +38,33 @@ export const authOptions: NextAuthOptions = {
           return null;
         }
 
-        const privilegeRows = await db
-          .select({ key: privileges.key })
-          .from(rolePrivileges)
-          .innerJoin(privileges, eq(rolePrivileges.privilegeId, privileges.id))
-          .where(eq(rolePrivileges.roleId, row.roleId));
+        const access = await loadUserAccess(row.id);
+        if (!access) {
+          return null;
+        }
 
-        return {
-          id: String(row.id),
-          name: row.name,
-          email: row.email,
-          roleId: row.roleId,
-          roleName: row.roleName,
-          privileges: privilegeRows.map((item) => item.key)
-        };
+        return access;
       }
     })
   ],
   callbacks: {
     async jwt({ token, user }) {
-      if (user) {
-        token.id = user.id;
-        token.roleId = user.roleId;
-        token.roleName = user.roleName;
-        token.privileges = user.privileges;
+      const userId = user?.id || token.id;
+      if (!userId) {
+        return token;
       }
+
+      const access = await loadUserAccess(Number(userId));
+      if (!access) {
+        return token;
+      }
+
+      token.id = access.id;
+      token.roleId = access.roleId;
+      token.roleName = access.roleName;
+      token.privileges = access.privileges;
+      token.name = access.name;
+      token.email = access.email;
       return token;
     },
     async session({ session, token }) {
@@ -78,6 +73,12 @@ export const authOptions: NextAuthOptions = {
         session.user.roleId = token.roleId;
         session.user.roleName = token.roleName;
         session.user.privileges = token.privileges;
+        if (token.name) {
+          session.user.name = token.name as string;
+        }
+        if (token.email) {
+          session.user.email = token.email as string;
+        }
       }
       return session;
     }

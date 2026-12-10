@@ -10,6 +10,10 @@ import { rolePrivileges } from '../lib/db/schema/role_privileges';
 import { users } from '../lib/db/schema/users';
 import { earningCategories } from '../lib/db/schema/earning_categories';
 import { earningRecords } from '../lib/db/schema/earning_records';
+import {
+  grantAllPrivilegesToSuperadminRoles,
+  syncPrivilegesCatalog
+} from '../lib/sync-privileges';
 
 async function main() {
   if (!process.env.POSTGRES_URL) {
@@ -26,6 +30,11 @@ async function main() {
         name: item.name,
         description: item.name
       });
+    } else if (existing[0].name !== item.name) {
+      await db
+        .update(privileges)
+        .set({ name: item.name, description: item.name })
+        .where(eq(privileges.id, existing[0].id));
     }
   }
 
@@ -61,19 +70,16 @@ async function main() {
     return role;
   }
 
-  const adminRole = await ensureRole(
-    'superadmin',
-    'Full system access, hidden from ranking',
-    ALL_PRIVILEGES.map((item) => item.key),
-    true
-  );
-  const legacyAdmin = await db.select().from(roles).where(eq(roles.name, 'admin')).limit(1);
-  if (legacyAdmin[0]) {
-    await db
-      .update(roles)
-      .set({ excludeFromRanking: true, description: 'Full system access, hidden from ranking' })
-      .where(eq(roles.id, legacyAdmin[0].id));
+  let [superadminRole] = await db.select().from(roles).where(eq(roles.name, 'superadmin')).limit(1);
+  if (!superadminRole) {
+    superadminRole = await ensureRole(
+      'superadmin',
+      'Full system access, hidden from ranking',
+      ALL_PRIVILEGES.map((item) => item.key),
+      true
+    );
   }
+
   const memberRole = await ensureRole('member', 'Standard member access', [
     PRIVILEGES.DASHBOARD_READ,
     PRIVILEGES.LEADERBOARD_READ,
@@ -81,9 +87,14 @@ async function main() {
     PRIVILEGES.EARNINGS_WRITE
   ]);
 
+  const syncedRoles = await grantAllPrivilegesToSuperadminRoles(db as never);
+
   async function ensureUser(name: string, email: string, password: string, roleId: number) {
     const [existing] = await db.select().from(users).where(eq(users.email, email)).limit(1);
     if (existing) {
+      if (existing.roleId !== roleId) {
+        await db.update(users).set({ roleId, updatedAt: new Date() }).where(eq(users.id, existing.id));
+      }
       return existing;
     }
     const passwordHash = await bcrypt.hash(password, 10);
@@ -100,7 +111,10 @@ async function main() {
     return created;
   }
 
-  const admin = await ensureUser('Admin', 'admin@example.com', 'admin123', adminRole.id);
+  const [latestSuperadmin] = await db.select().from(roles).where(eq(roles.name, 'superadmin')).limit(1);
+  const adminRoleId = latestSuperadmin?.id || superadminRole.id;
+
+  const admin = await ensureUser('Admin', 'admin@example.com', 'admin123', adminRoleId);
   const alice = await ensureUser('Alice Chen', 'alice@example.com', 'member123', memberRole.id);
   const bob = await ensureUser('Bob Lee', 'bob@example.com', 'member123', memberRole.id);
   const cara = await ensureUser('Cara Ng', 'cara@example.com', 'member123', memberRole.id);
@@ -132,7 +146,10 @@ async function main() {
     ]);
   }
 
+  await syncPrivilegesCatalog(db as never);
+
   console.log('Seed completed');
+  console.log(`Superadmin privileges synced for roles: ${syncedRoles.join(', ') || 'none'}`);
   console.log('Admin login: admin@example.com / admin123');
   console.log('Member login: alice@example.com / member123');
 }

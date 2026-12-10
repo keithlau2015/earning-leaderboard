@@ -17,10 +17,13 @@ export default async function UsersAdminPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-semibold text-slate-900">User Management</h1>
-        <p className="mt-1 text-slate-500">Create users and assign roles.</p>
+        <p className="mt-1 text-slate-500">
+          Create users, edit account data, and assign roles.
+        </p>
       </div>
       <UserAdmin
-        canWrite={hasPrivilege(session.user.privileges, PRIVILEGES.USERS_WRITE)}
+        canCreate={hasPrivilege(session.user.privileges, PRIVILEGES.USERS_WRITE)}
+        canEdit={hasPrivilege(session.user.privileges, PRIVILEGES.USERS_EDIT)}
         users={users.map((user) => ({
           id: user.id,
           name: user.name,

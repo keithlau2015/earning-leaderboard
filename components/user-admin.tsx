@@ -21,15 +21,18 @@ type RoleOption = { id: number; name: string };
 export function UserAdmin({
   users,
   roles,
-  canWrite
+  canCreate,
+  canEdit
 }: {
   users: UserRow[];
   roles: RoleOption[];
-  canWrite: boolean;
+  canCreate: boolean;
+  canEdit: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   function onCreate(formData: FormData) {
     setError(null);
@@ -48,21 +51,28 @@ export function UserAdmin({
     });
   }
 
-  function onToggle(user: UserRow) {
+  function onUpdate(userId: number, formData: FormData) {
+    setError(null);
     startTransition(async () => {
-      await updateUser(user.id, {
-        name: user.name,
-        email: user.email,
-        roleId: user.roleId,
-        isActive: !user.isActive
-      });
-      router.refresh();
+      try {
+        await updateUser(userId, {
+          name: String(formData.get('name') || ''),
+          email: String(formData.get('email') || ''),
+          roleId: Number(formData.get('roleId')),
+          isActive: formData.get('isActive') === 'on',
+          password: String(formData.get('password') || '') || undefined
+        });
+        setEditingId(null);
+        router.refresh();
+      } catch {
+        setError('Unable to update user.');
+      }
     });
   }
 
   return (
     <div className="space-y-6">
-      {canWrite ? (
+      {canCreate ? (
         <form action={onCreate} className="grid gap-4 rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm md:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="name">Name</Label>
@@ -101,35 +111,97 @@ export function UserAdmin({
         </form>
       ) : null}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white/90 shadow-sm">
-        <table className="min-w-full text-left text-sm">
-          <thead className="bg-slate-50 text-slate-500">
-            <tr>
-              <th className="px-5 py-3 font-medium">Name</th>
-              <th className="px-5 py-3 font-medium">Email</th>
-              <th className="px-5 py-3 font-medium">Role</th>
-              <th className="px-5 py-3 font-medium">Status</th>
-              {canWrite ? <th className="px-5 py-3 font-medium">Actions</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((user) => (
-              <tr key={user.id} className="border-t border-slate-100">
-                <td className="px-5 py-3">{user.name}</td>
-                <td className="px-5 py-3">{user.email}</td>
-                <td className="px-5 py-3">{user.roleName}</td>
-                <td className="px-5 py-3">{user.isActive ? 'Active' : 'Disabled'}</td>
-                {canWrite ? (
-                  <td className="px-5 py-3">
-                    <Button size="sm" variant="outline" disabled={pending} onClick={() => onToggle(user)}>
-                      {user.isActive ? 'Disable' : 'Enable'}
-                    </Button>
-                  </td>
-                ) : null}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {!canCreate && error ? <p className="text-sm text-rose-600">{error}</p> : null}
+
+      <div className="space-y-3">
+        {users.map((user) => {
+          if (canEdit && editingId === user.id) {
+            return (
+              <form
+                key={user.id}
+                action={(formData) => onUpdate(user.id, formData)}
+                className="grid gap-4 rounded-2xl border border-teal-200 bg-white p-5 shadow-sm md:grid-cols-2"
+              >
+                <div className="space-y-2">
+                  <Label htmlFor={`edit-name-${user.id}`}>Name</Label>
+                  <Input id={`edit-name-${user.id}`} name="name" defaultValue={user.name} required />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor={`edit-email-${user.id}`}>Email</Label>
+                  <Input
+                    id={`edit-email-${user.id}`}
+                    name="email"
+                    type="email"
+                    defaultValue={user.email}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor={`edit-password-${user.id}`}>New password</Label>
+                  <Input
+                    id={`edit-password-${user.id}`}
+                    name="password"
+                    type="password"
+                    minLength={6}
+                    placeholder="Leave blank to keep current"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor={`edit-role-${user.id}`}>Role</Label>
+                  <select
+                    id={`edit-role-${user.id}`}
+                    name="roleId"
+                    className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm"
+                    defaultValue={user.roleId}
+                    required
+                  >
+                    {roles.map((role) => (
+                      <option key={role.id} value={role.id}>
+                        {role.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <label className="flex items-center gap-2 text-sm text-slate-700 md:col-span-2">
+                  <input
+                    type="checkbox"
+                    name="isActive"
+                    defaultChecked={user.isActive}
+                    className="rounded border-slate-300"
+                  />
+                  Active account
+                </label>
+                <div className="flex gap-2 md:col-span-2">
+                  <Button type="submit" disabled={pending}>
+                    Save Changes
+                  </Button>
+                  <Button type="button" variant="secondary" onClick={() => setEditingId(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            );
+          }
+
+          return (
+            <div
+              key={user.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/90 px-5 py-4 shadow-sm"
+            >
+              <div>
+                <p className="font-medium text-slate-900">{user.name}</p>
+                <p className="text-sm text-slate-500">
+                  {user.email} · {user.roleName} · {user.isActive ? 'Active' : 'Disabled'}
+                </p>
+              </div>
+              {canEdit ? (
+                <Button size="sm" variant="outline" onClick={() => setEditingId(user.id)}>
+                  Edit
+                </Button>
+              ) : null}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

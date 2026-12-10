@@ -63,7 +63,7 @@ export async function updateUser(
     password?: string;
   }
 ) {
-  await requirePrivilege(PRIVILEGES.USERS_WRITE);
+  await requirePrivilege(PRIVILEGES.USERS_EDIT);
 
   const payload: {
     name: string;

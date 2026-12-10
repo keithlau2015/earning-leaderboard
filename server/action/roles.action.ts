@@ -7,10 +7,12 @@ import { roles } from '@/lib/db/schema/roles';
 import { privileges } from '@/lib/db/schema/privileges';
 import { rolePrivileges } from '@/lib/db/schema/role_privileges';
 import { requirePrivilege } from '@/lib/auth';
-import { PRIVILEGES } from '@/lib/privileges';
+import { PRIVILEGES, SUPERADMIN_ROLE_NAMES } from '@/lib/privileges';
+import { grantAllPrivilegesToSuperadminRoles } from '@/lib/sync-privileges';
 
 export async function listRoles() {
   await requirePrivilege(PRIVILEGES.ROLES_READ);
+  await grantAllPrivilegesToSuperadminRoles(db as never);
 
   const roleRows = await db.select().from(roles).orderBy(roles.name);
   const privilegeRows = await db
@@ -78,6 +80,11 @@ export async function createRole(input: {
     );
   }
 
+  const createdName = name.toLowerCase();
+  if (SUPERADMIN_ROLE_NAMES.includes(createdName as (typeof SUPERADMIN_ROLE_NAMES)[number])) {
+    await grantAllPrivilegesToSuperadminRoles(db as never);
+  }
+
   revalidatePath('/admin/roles');
   revalidatePath('/leaderboard');
   revalidatePath('/dashboard');
@@ -94,10 +101,12 @@ export async function updateRole(
 ) {
   await requirePrivilege(PRIVILEGES.ROLES_WRITE);
 
+  const roleName = input.name.trim();
+
   await db
     .update(roles)
     .set({
-      name: input.name.trim(),
+      name: roleName,
       description: input.description?.trim() || null,
       excludeFromRanking: Boolean(input.excludeFromRanking)
     })
@@ -119,6 +128,10 @@ export async function updateRole(
         }))
       );
     }
+  }
+
+  if (SUPERADMIN_ROLE_NAMES.includes(roleName.toLowerCase() as (typeof SUPERADMIN_ROLE_NAMES)[number])) {
+    await grantAllPrivilegesToSuperadminRoles(db as never);
   }
 
   revalidatePath('/admin/roles');
